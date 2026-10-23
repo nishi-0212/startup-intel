@@ -521,3 +521,18 @@ def test_competitor_field_hygiene():
 def test_date_as_round_name_becomes_generic():
     rs = A.merge_rounds([{"round": "November 2020", "date": "2020-11", "amount": "$200 million"}])
     assert rs[0]["round"] is None and rs[0]["amount"] == "$200M"
+
+
+def test_technographic_and_spam_sources_blocked():
+    assert A.blocked("https://www.6sense.com/tech/x") and A.blocked("https://6sense.com/a")
+    assert A.blocked("https://www.blackhatworld.com/seo/thread") and not A.blocked("https://techcrunch.com/x")
+    assert A.clean_field("pricing", "Costs can balloon quickly, though specific pricing details are not provided", "HF") is None
+
+
+def test_blocked_sources_never_reach_the_model(monkeypatch):
+    srcs = [{"title": "a", "url": "https://www.6sense.com/x", "content": "OpenAI 10.06% market share", "date": None},
+            {"title": "b", "url": "https://techcrunch.com/y", "content": "real news", "date": None}]
+    monkeypatch.setattr(A, "tavily", fake_search(srcs))
+    j = mk()
+    out = asyncio.run(A.gather(j, "competitor", ["q"], False, False))
+    assert [s["url"] for s in out] == ["https://techcrunch.com/y"]

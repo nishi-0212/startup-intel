@@ -181,15 +181,27 @@ def sanitize(job, url, text):
 TAVILY_DEPTH = os.getenv("TAVILY_DEPTH", "advanced")  # "advanced" = ~3 relevant passages per page (2 credits); "basic" = 1 snippet
 
 
+# Technographic sites ("% of websites using a tool" passed off as market share) and spam forums: never read them.
+BLOCKED_DOMAINS = [d.strip() for d in os.getenv(
+    "BLOCKED_DOMAINS", "6sense.com,enlyft.com,builtwith.com,wappalyzer.com,similartech.com,appsruntheworld.com,"
+    "datanyze.com,slintel.com,blackhatworld.com").split(",") if d.strip()]
+
+
+def blocked(url):
+    host = re.sub(r"^www\.", "", (re.match(r"https?://([^/]+)", url or "") or [None, ""])[1].lower())
+    return any(host == d or host.endswith("." + d) for d in BLOCKED_DOMAINS)
+
+
 async def tavily(job, agent, q):
     key = os.getenv("TAVILY_API_KEY")
     if not key:
         raise RuntimeError("TAVILY_API_KEY not set")
     d = await http_json(job, agent, "tavily", "POST", "https://api.tavily.com/search",
-                        json={"query": q, "max_results": 5, "search_depth": TAVILY_DEPTH, "chunks_per_source": 3},
+                        json={"query": q, "max_results": 5, "search_depth": TAVILY_DEPTH, "chunks_per_source": 3,
+                              "exclude_domains": BLOCKED_DOMAINS},
                         headers={"Authorization": f"Bearer {key}"})
     return [{"title": r.get("title", ""), "url": r["url"], "content": r.get("content", ""),
-             "date": r.get("published_date")} for r in (d or {}).get("results", [])]
+             "date": r.get("published_date")} for r in (d or {}).get("results", []) if not blocked(r.get("url"))]
 
 
 async def wikipedia(job, agent, name):
@@ -338,6 +350,8 @@ async def gather(job, agent, queries, use_wiki, use_hn):
                 log(job, agent, f"optional source unavailable: {e}")
     seen, out = set(), []
     for s in srcs:
+        if blocked(s["url"]):  # belt and braces: also covers cached results from before the blocklist
+            continue
         if s["url"] in seen:
             job["dup_sources"] += 1
             continue
@@ -457,7 +471,8 @@ def rank_competitors(cs):
                                      -len(c.get("sources") or [])))
 
 
-JUNK = re.compile(r"not (specified|disclosed|found|available)|upon request|on request|unknown|n/?a\b|no specific", re.I)
+JUNK = re.compile(r"not (specified|disclosed|found|available|provided|mentioned|stated)|upon request|on request|unknown|n/?a\b"
+                  r"|no specific|no (pricing|price) (details|information)|details (are )?not|unclear", re.I)
 
 
 def clean_field(k, v, startup):

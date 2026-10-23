@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
+import PrintReport from "./PrintReport";
 import { stripCites, Cite, CountUp, evidenceCoverage, fmtAmount, domain, spot, StatusIcon, useReveal } from "./lib";
 import type { Agent, Item, Job } from "./lib";
 
@@ -62,6 +63,13 @@ export default function ReportView({ job, onExport, onRetry }: { job: Job; onExp
   const active = useScrollSpy(sections.map(s => s.id));
   useReveal([job.id, filter, allSources]);
 
+  const downloadPdf = () => {
+    const prev = document.title;
+    document.title = `${job.startup} - Startup Intelligence Report`; // becomes the PDF's default file name
+    window.print();
+    setTimeout(() => { document.title = prev; }, 1000);
+  };
+
   const tagline = (research.description ?? "").split(/(?<=\.)\s/)[0];
   const shownTrends = trends.filter(t => filter === "all" || t.type === filter);
   const geo = research.geography ? String(research.geography).split(/[(,]/)[0].trim() : null;
@@ -75,7 +83,8 @@ export default function ReportView({ job, onExport, onRetry }: { job: Job; onExp
           <span className="eyebrow-pill"><StatusIcon s={job.status} />Intelligence report · {date}</span>
           <div className="actions">
             {(job.status === "partial" || job.status === "failed") && <button className="btn" onClick={onRetry}>Retry failed steps</button>}
-            {r && <button className="btn primary" onClick={onExport}>Export ↓</button>}
+            {r && <button className="btn" onClick={onExport}>Export .md</button>}
+            {r && <button className="btn primary" onClick={downloadPdf}>Download PDF ↓</button>}
           </div>
         </div>
         <h1 className="r-name rise" style={{ ["--d" as string]: "60ms" }}>{job.startup}</h1>
@@ -274,6 +283,7 @@ export default function ReportView({ job, onExport, onRetry }: { job: Job; onExp
           </Section>
         </div>
       </div>
+      <PrintReport job={job} />
     </div>
   );
 }
